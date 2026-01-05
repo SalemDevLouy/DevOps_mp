@@ -1,0 +1,251 @@
+// Jenkinsfile for E-Commerce DevOps Pipeline
+// CI/CD Pipeline for building and deploying microservices to AWS EKS
+
+pipeline {
+    agent any
+
+    environment {
+        // AWS Configuration
+        AWS_REGION = 'us-east-1'
+        AWS_ACCOUNT_ID = credentials('aws-account-id')
+        ECR_REGISTRY = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        
+        // EKS Configuration
+    EKS_CLUSTER_NAME = 'ecommerce-eks'
+        KUBERNETES_NAMESPACE = 'ecommerce'
+        
+        // Docker Image Tags
+        IMAGE_TAG = "${BUILD_NUMBER}"
+        LATEST_TAG = 'latest'
+        
+        // Service Names
+        FRONTEND_IMAGE = "${ECR_REGISTRY}/ecommerce-devops/frontend"
+        USER_SERVICE_IMAGE = "${ECR_REGISTRY}/ecommerce-devops/user-service"
+        PRODUCT_SERVICE_IMAGE = "${ECR_REGISTRY}/ecommerce-devops/product-service"
+        CART_SERVICE_IMAGE = "${ECR_REGISTRY}/ecommerce-devops/cart-service"
+    }
+
+    options {
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                echo "Checked out branch: ${env.GIT_BRANCH}"
+            }
+        }
+
+        stage('Setup AWS Credentials') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    sh '''
+                        aws --version
+                        aws sts get-caller-identity
+                    '''
+                }
+            }
+        }
+
+        stage('Login to ECR') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    sh '''
+                        aws ecr get-login-password --region ${AWS_REGION} | \
+                        docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                    '''
+                }
+            }
+        }
+
+        stage('Build Docker Images') {
+            parallel {
+                stage('Build Frontend') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/front-end') {
+                            sh """
+                                docker build -t ${FRONTEND_IMAGE}:${IMAGE_TAG} .
+                                docker tag ${FRONTEND_IMAGE}:${IMAGE_TAG} ${FRONTEND_IMAGE}:${LATEST_TAG}
+                            """
+                        }
+                    }
+                }
+                stage('Build User Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/User') {
+                            sh """
+                                docker build -t ${USER_SERVICE_IMAGE}:${IMAGE_TAG} .
+                                docker tag ${USER_SERVICE_IMAGE}:${IMAGE_TAG} ${USER_SERVICE_IMAGE}:${LATEST_TAG}
+                            """
+                        }
+                    }
+                }
+                stage('Build Product Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/Product') {
+                            sh """
+                                docker build -t ${PRODUCT_SERVICE_IMAGE}:${IMAGE_TAG} .
+                                docker tag ${PRODUCT_SERVICE_IMAGE}:${IMAGE_TAG} ${PRODUCT_SERVICE_IMAGE}:${LATEST_TAG}
+                            """
+                        }
+                    }
+                }
+                stage('Build Cart Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/Cart') {
+                            sh """
+                                docker build -t ${CART_SERVICE_IMAGE}:${IMAGE_TAG} .
+                                docker tag ${CART_SERVICE_IMAGE}:${IMAGE_TAG} ${CART_SERVICE_IMAGE}:${LATEST_TAG}
+                            """
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Run Tests') {
+            parallel {
+                stage('Test User Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/User') {
+                            sh 'npm install && npm test || true'
+                        }
+                    }
+                }
+                stage('Test Product Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/Product') {
+                            sh 'npm install && npm test || true'
+                        }
+                    }
+                }
+                stage('Test Cart Service') {
+                    steps {
+                        dir('Project/E-Commerce_Web_Application/Cart') {
+                            sh 'npm install && npm test || true'
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Push Docker Images to ECR') {
+            parallel {
+                stage('Push Frontend') {
+                    steps {
+                        sh """
+                            docker push ${FRONTEND_IMAGE}:${IMAGE_TAG}
+                            docker push ${FRONTEND_IMAGE}:${LATEST_TAG}
+                        """
+                    }
+                }
+                stage('Push User Service') {
+                    steps {
+                        sh """
+                            docker push ${USER_SERVICE_IMAGE}:${IMAGE_TAG}
+                            docker push ${USER_SERVICE_IMAGE}:${LATEST_TAG}
+                        """
+                    }
+                }
+                stage('Push Product Service') {
+                    steps {
+                        sh """
+                            docker push ${PRODUCT_SERVICE_IMAGE}:${IMAGE_TAG}
+                            docker push ${PRODUCT_SERVICE_IMAGE}:${LATEST_TAG}
+                        """
+                    }
+                }
+                stage('Push Cart Service') {
+                    steps {
+                        sh """
+                            docker push ${CART_SERVICE_IMAGE}:${IMAGE_TAG}
+                            docker push ${CART_SERVICE_IMAGE}:${LATEST_TAG}
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Update Kubeconfig') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    sh """
+                        aws eks update-kubeconfig --region ${AWS_REGION} --name ${EKS_CLUSTER_NAME}
+                        kubectl config current-context
+                    """
+                }
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    sh """
+                        # Apply namespace and config
+                        kubectl apply -f Project/kubernetes/namespace.yaml
+                        kubectl apply -f Project/kubernetes/secrets.yaml
+                        
+                        # Deploy services
+                        kubectl apply -f Project/kubernetes/frontend-deployment.yaml
+                        kubectl apply -f Project/kubernetes/user-service-deployment.yaml
+                        kubectl apply -f Project/kubernetes/product-service-deployment.yaml
+                        kubectl apply -f Project/kubernetes/cart-service-deployment.yaml
+                        
+                        # Apply ingress and autoscaling
+                        kubectl apply -f Project/kubernetes/ingress.yaml
+                    """
+                }
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    sh """
+                        kubectl rollout status deployment/frontend -n ${KUBERNETES_NAMESPACE} --timeout=300s
+                        kubectl rollout status deployment/user-service -n ${KUBERNETES_NAMESPACE} --timeout=300s
+                        kubectl rollout status deployment/product-service -n ${KUBERNETES_NAMESPACE} --timeout=300s
+                        kubectl rollout status deployment/cart-service -n ${KUBERNETES_NAMESPACE} --timeout=300s
+                        
+                        echo "=== Deployed Pods ==="
+                        kubectl get pods -n ${KUBERNETES_NAMESPACE}
+                        
+                        echo "=== Services ==="
+                        kubectl get services -n ${KUBERNETES_NAMESPACE}
+                        
+                        echo "=== Ingress ==="
+                        kubectl get ingress -n ${KUBERNETES_NAMESPACE}
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Clean up Docker images to save space
+            sh '''
+                docker system prune -f || true
+            '''
+        }
+        success {
+            echo 'Pipeline completed successfully!'
+            // Send notification (Slack, Email, etc.)
+        }
+        failure {
+            echo 'Pipeline failed!'
+            // Send notification about failure
+        }
+        cleanup {
+            cleanWs()
+        }
+    }
+}

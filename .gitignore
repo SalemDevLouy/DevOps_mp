@@ -1,0 +1,142 @@
+# ---------------------------------------------
+# .gitignore for Microservices E‑Commerce EKS Project
+# Handles Terraform, Kubernetes manifests, Java/Gradle, Node/React, Docker, Python, IDEs and OS files
+# ---------------------------------------------
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor/IDE
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+*.iml
+
+# Node / Frontend
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+/dist/
+/build/
+/coverage/
+
+# Java / Gradle / Maven
+.gradle/
+build/
+out/
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+/.mvn/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.egg-info/
+dist/
+build/
+env/
+venv/
+.venv/
+Pipfile.lock
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfstate
+terraform.tfstate.backup
+.terraform.lock.hcl
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+terraform.tfvars
+*.tfvars
+
+# Kubernetes / kubeconfig / manifests secrets
+# Ignore local kubeconfig files and exported kubeconfigs
+kubeconfig
+*.kubeconfig
+kubeconfig.yaml
+secrets.yaml
+*-secret.yaml
+
+# Docker
+**/docker-compose.override.yml
+**/docker-compose.*.yml
+docker-compose.local.yml
+docker-compose.override.yml
+*.tar
+*.img
+
+# AWS / cloud credentials & keys
+# Keep any credentials out of the repository
+.aws/
+credentials
+aws_credentials
+*.pem
+*.key
+*.crt
+*.p12
+*.jks
+
+# Logs and temp files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+*.tmp
+tmp/
+temp/
+
+# Build artifacts / IDE temp
+*.swp
+*~
+.DS_Store
+
+# Local environment files (dotenv)
+.env
+.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.envrc
+
+# System files
+Thumbs.db
+.Trash-*
+
+# Package manager caches
+.parcel-cache
+.next
+.nuxt
+
+# Logs and runtime files created by scripts during demos
+/tmp/*.pid
+/tmp/*.log
+
+# Misc
+coverage/
+reports/
+/.cache/
+
+# End of .gitignore
+E-Commerce_Web_Application/
+terraform/.terraform/*.*
+

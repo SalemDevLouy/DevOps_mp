@@ -1,0 +1,141 @@
+// Jenkinsfile for Terraform Infrastructure
+// Manages AWS infrastructure provisioning
+
+pipeline {
+    agent any
+
+    environment {
+        AWS_REGION = 'us-east-1'
+        TF_VAR_aws_region = "${AWS_REGION}"
+    }
+
+    parameters {
+        choice(name: 'ACTION', choices: ['plan', 'apply', 'destroy'], description: 'Terraform action to perform')
+        booleanParam(name: 'AUTO_APPROVE', defaultValue: false, description: 'Auto-approve terraform apply/destroy')
+    }
+
+    options {
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Setup Terraform') {
+            steps {
+                sh '''
+                    terraform --version
+                '''
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    dir('Project/terraform') {
+                        sh 'terraform init -upgrade'
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Validate') {
+            steps {
+                dir('Project/terraform') {
+                    sh 'terraform validate'
+                }
+            }
+        }
+
+        stage('Terraform Plan') {
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    dir('Project/terraform') {
+                        sh 'terraform plan -out=tfplan'
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Apply') {
+            when {
+                expression { params.ACTION == 'apply' }
+            }
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    dir('Project/terraform') {
+                        script {
+                            if (params.AUTO_APPROVE) {
+                                sh 'terraform apply -auto-approve tfplan'
+                            } else {
+                                input message: 'Approve Terraform Apply?', ok: 'Apply'
+                                sh 'terraform apply tfplan'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Destroy') {
+            when {
+                expression { params.ACTION == 'destroy' }
+            }
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    dir('Project/terraform') {
+                        script {
+                            if (params.AUTO_APPROVE) {
+                                sh 'terraform destroy -auto-approve'
+                            } else {
+                                input message: 'Confirm Terraform Destroy?', ok: 'Destroy'
+                                sh 'terraform destroy -auto-approve'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Show Outputs') {
+            when {
+                expression { params.ACTION == 'apply' }
+            }
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', 
+                                  credentialsId: 'aws-credentials']]) {
+                    dir('Project/terraform') {
+                        sh 'terraform output'
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            dir('Project/terraform') {
+                sh 'rm -f tfplan || true'
+            }
+        }
+        success {
+            echo "Terraform ${params.ACTION} completed successfully!"
+        }
+        failure {
+            echo "Terraform ${params.ACTION} failed!"
+        }
+        cleanup {
+            cleanWs()
+        }
+    }
+}

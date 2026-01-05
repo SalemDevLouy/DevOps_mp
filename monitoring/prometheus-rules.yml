@@ -1,0 +1,125 @@
+# Prometheus Alert Rules for E-Commerce Application
+groups:
+  - name: ecommerce-alerts
+    rules:
+      # High CPU Usage
+      - alert: HighCPUUsage
+        expr: (sum(rate(container_cpu_usage_seconds_total{namespace="ecommerce"}[5m])) by (pod) / sum(container_spec_cpu_quota{namespace="ecommerce"}/container_spec_cpu_period{namespace="ecommerce"}) by (pod)) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage detected"
+          description: "Pod {{ $labels.pod }} has high CPU usage ({{ $value }}%)"
+
+      # High Memory Usage
+      - alert: HighMemoryUsage
+        expr: (container_memory_usage_bytes{namespace="ecommerce"} / container_spec_memory_limit_bytes{namespace="ecommerce"}) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage detected"
+          description: "Pod {{ $labels.pod }} has high memory usage ({{ $value }}%)"
+
+      # Pod Not Ready
+      - alert: PodNotReady
+        expr: kube_pod_status_ready{namespace="ecommerce", condition="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pod is not ready"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is not ready"
+
+      # Pod Restart Count High
+      - alert: PodRestartingTooMuch
+        expr: increase(kube_pod_container_status_restarts_total{namespace="ecommerce"}[1h]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pod is restarting frequently"
+          description: "Pod {{ $labels.pod }} has restarted {{ $value }} times in the last hour"
+
+      # Deployment Replicas Mismatch
+      - alert: DeploymentReplicasMismatch
+        expr: kube_deployment_status_replicas_available{namespace="ecommerce"} != kube_deployment_spec_replicas{namespace="ecommerce"}
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Deployment replicas mismatch"
+          description: "Deployment {{ $labels.deployment }} has {{ $value }} available replicas, expected {{ $labels.spec_replicas }}"
+
+      # Service Endpoint Not Ready
+      - alert: ServiceEndpointNotReady
+        expr: kube_endpoint_address_not_ready{namespace="ecommerce"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Service endpoint not ready"
+          description: "Service {{ $labels.endpoint }} has endpoints that are not ready"
+
+      # High Error Rate
+      - alert: HighErrorRate
+        expr: sum(rate(http_requests_total{namespace="ecommerce", status=~"5.."}[5m])) / sum(rate(http_requests_total{namespace="ecommerce"}[5m])) * 100 > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value }}% in the last 5 minutes"
+
+      # High Response Time
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="ecommerce"}[5m])) by (le, service)) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High response time detected"
+          description: "95th percentile response time for {{ $labels.service }} is {{ $value }}s"
+
+  - name: node-alerts
+    rules:
+      # Node Not Ready
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Kubernetes node not ready"
+          description: "Node {{ $labels.node }} is not ready"
+
+      # Node High CPU
+      - alert: NodeHighCPU
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node high CPU usage"
+          description: "Node {{ $labels.instance }} has high CPU usage ({{ $value }}%)"
+
+      # Node High Memory
+      - alert: NodeHighMemory
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node high memory usage"
+          description: "Node {{ $labels.instance }} has high memory usage ({{ $value }}%)"
+
+      # Node Disk Space Low
+      - alert: NodeDiskSpaceLow
+        expr: (1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node disk space is low"
+          description: "Node {{ $labels.instance }} has low disk space ({{ $value }}% used)"
