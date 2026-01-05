@@ -2,6 +2,17 @@
 
 This repository contains a sample microservices e‑commerce application prepared for deployment to AWS EKS (Learner Lab constraints). It includes Terraform for cluster provisioning, Dockerfiles and source for the microservices, and Kubernetes manifests for application + monitoring (Prometheus & Grafana).
 
+Clone this repository
+
+```bash
+# using GitHub CLI (recommended)
+gh repo clone SalemDevLouy/e-commerce_devops
+
+# or using git
+git clone https://github.com/SalemDevLouy/e-commerce_devops.git
+cd e-commerce_devops/Project
+```
+
 Purpose
 - Provide a reproducible EKS-based microservices stack for learning and demonstration.
 - Show Terraform-managed EKS (native resources), container image build & push to ECR, Kubernetes deployment, and observability with Prometheus + Grafana.
